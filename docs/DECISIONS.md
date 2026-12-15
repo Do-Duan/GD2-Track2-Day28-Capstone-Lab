@@ -14,3 +14,10 @@ Ghi lại để đưa vào mục 1–2 của `submission/REPORT.md`.
 | 2026-12-15 | CP2 | Mật khẩu `cdc` truyền vào connector bằng `${env:CDC_PASSWORD}` (EnvVarConfigProvider) | Không lưu mật khẩu rõ trong topic `connect_configs` và trong `GET /connectors/...` |
 | 2026-12-15 | CP2 | Topic Kafka giữ sự kiện vô thời hạn (`log.retention.ms=-1`), JSON không kèm schema | Pipeline đọc lại từ offset để replay/khôi phục; dung lượng nhỏ ở quy mô lab |
 | 2026-12-15 | CP2 | Trần hạn mức phân khúc KHÔNG đặt thành CHECK ở Postgres | Để data contract ở Silver bắt được dòng vượt trần (case giảng viên tiêm vào) thay vì nguồn từ chối |
+| 2026-12-15 | CP3 | Pipeline chỉ ghi phiên bản Delta mới khi nội dung đổi (so băm nội dung) | Replay/chạy lại không làm tăng `gold_version`; `gold_version` chỉ tăng khi dữ liệu thật đổi |
+| 2026-12-15 | CP3 | Bước `bronze` trả thêm `pending` (offset Bronze hiện tại khác offset đã công bố); DAG chạy tiếp khi `changed` hoặc `pending` | Lượt bị contract chặn sẽ được thử lại mỗi phút cho tới khi nguồn sửa xong, không kẹt chờ sự kiện mới. Hệ nhàn rỗi vẫn dừng sớm ở bronze |
+| 2026-12-15 | CP3 | Bước `gold`/`publish`/`docs_embed` tự kiểm báo cáo contract gần nhất đạt cho đúng phiên bản Silver (sai -> HTTP 409) | Gọi API trực tiếp cũng không công bố được Gold khi contract chưa đạt, không chỉ dựa vào thứ tự DAG |
+| 2026-12-15 | CP3 | Offset Kafka đã xử lý lưu ở `lake/state/bronze_offsets.json`, lấy max với offset lớn nhất trong Bronze | Sự kiện sai envelope bị cách ly vẫn được tính là đã đọc; ghi Bronze xong mà chưa ghi state thì lần sau vẫn không trùng |
+| 2026-12-15 | CP3 | Tài liệu cắt đoạn ~380 ký tự (title + đoạn) trước khi embed; payload có `role_level` (viewer 1, analyst 2, admin 3) | Mô hình embedding tốt nhất <= 128 token; lọc vai trò bằng `range lte` trong truy vấn Qdrant |
+| 2026-12-15 | CP3 | Gold đọc qua API luôn ở phiên bản ĐÃ CÔNG BỐ trong manifest (`DeltaTable(version=...)`) | Câu trả lời của agent khớp `gold_version` nêu ra kể cả khi đang có lượt tính Gold mới |
+| 2026-12-15 | CP3 | Thư viện bản mới nhất lúc làm: duckdb 2.0.1, deltalake 1.7.0, pyarrow 26 | DuckDB 2.0 bỏ `fetch_arrow_table()` -> dùng `to_arrow_table()` |

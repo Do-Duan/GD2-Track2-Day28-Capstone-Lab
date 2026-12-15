@@ -2,6 +2,23 @@
 # Bí mật lấy từ .env (sinh bởi `make init-env`) và .llm.env (chỉ litellm đọc). Cổng host chỉ bind 127.0.0.1.
 name: vin-day28
 
+x-airflow-env: &airflow-env
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?}@postgres:5432/airflow
+  AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+  AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Ho_Chi_Minh
+  AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?}
+  AIRFLOW__WEBSERVER__WORKERS: "2"
+  AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "False"
+  AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
+  AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "True"
+  AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: "30"
+  AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: "60"
+  AIRFLOW__LOGGING__LOGGING_LEVEL: INFO
+  PIPELINE_URL: http://pipeline:8000
+  PIPELINE_TOKEN: ${PIPELINE_TOKEN:?}
+
 x-defaults: &defaults
   restart: unless-stopped
   logging:
@@ -20,6 +37,7 @@ volumes:
   s3-data: {}
   qdrant-data: {}
   kafka-data: {}
+  airflow-logs: {}
 
 services:
   # ======================= CP1 · Core =======================
@@ -243,3 +261,84 @@ services:
     depends_on:
       connect: { condition: service_healthy }
     mem_limit: 256m
+
+  # ======================= CP3 · Lakehouse + Airflow =======================
+  pipeline:
+    <<: *defaults
+    build: ./services/pipeline
+    image: vin-day28/pipeline:1.0.0
+    environment:
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-lakeadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?}
+      KAFKA_BOOTSTRAP: kafka:9092
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD:?}
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?}
+      LITELLM_URL: http://litellm:4000
+      LITELLM_KEY_PIPELINE: ${LITELLM_KEY_PIPELINE:?}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?}
+      DOCS_DIR: /data/docs
+    volumes:
+      - ./data/docs:/data/docs:ro
+    ports:
+      - "127.0.0.1:28116:8000"
+    networks: [core-net, agents-net, obs-net]
+    depends_on:
+      minio: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  airflow:
+    <<: *defaults
+    image: apache/airflow:2.11.1-python3.11
+    command: webserver
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: admin
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?}
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
+    ports:
+      - "127.0.0.1:28102:8080"
+    networks: [core-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 1800m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 60s
+
+  airflow-scheduler:
+    <<: *defaults
+    image: apache/airflow:2.11.1-python3.11
+    command: scheduler
+    environment:
+      <<: *airflow-env
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
+    networks: [core-net]
+    depends_on:
+      airflow: { condition: service_healthy }   # webserver đã migrate DB xong
+      pipeline: { condition: service_healthy }
+    mem_limit: 1800m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8974/health >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 40s

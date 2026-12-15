@@ -1,0 +1,32 @@
+# verify CP3 - 2026-12-15T17:11:17+07:00
+[PASS] Airflow DAG day28_cdc_pipeline đã nạp, không pause  HTTP 200 paused=False
+[PASS] Airflow DAG day28_docs_pipeline đã nạp, không pause  HTTP 200 paused=False
+[PASS] đã có Gold công bố (manifest)  gold_version=0
+    bảng Delta: bronze/cdc=v0/2504 dòng, silver/accounts=v0/200 dòng, silver/orders=v0/2000 dòng, silver/credit_requests=v0/300 dòng, gold/account_facts=v0/200 dòng, gold/region_summary=v0/8 dòng, bronze/documents=v0/43 dòng, silver/documents=v0/43 dòng
+[PASS] data contract >= 15 kiểm tra SQL trên Silver  cdc=19 docs=5
+[PASS] serving.account_features khớp phiên bản đã công bố  200 dòng, gold_version=0
+[PASS] 1. sửa nguồn -> gold_version tăng, /facts đổi  C-1001 credit 250,000,000 -> 270,000,000; gold_version 0 -> 1 sau 50s; /facts=270000000
+    cdc_delay_seconds=46.54344892501831
+[PASS] 2a. vượt trần -> contract_check failed, silver_to_gold upstream_failed  C-1200 sme credit=500.000.000 (trần 400 triệu); task: {'cdc_to_bronze': 'success', 'bronze_to_silver': 'success', 'contract_check': 'failed', 'silver_to_gold': 'upstream_failed', 'publish': 'upstream_failed'} sau 57s
+[PASS] 2b. Gold KHÔNG đổi khi contract vi phạm  gold_version=1, /facts/C-1200.credit_vnd=370000000
+[PASS] 2c. báo cáo contract + quarantine ghi lại vi phạm  failed=['accounts_credit_within_segment_cap']; quarantine mới nhất: ['quarantine/contract/20261215/101305698670-cdc.json']
+[PASS] 2d. sửa lại -> DAG xanh, Gold công bố lại  task: {'cdc_to_bronze': 'success', 'bronze_to_silver': 'success', 'contract_check': 'success', 'silver_to_gold': 'success', 'publish': 'success'}; gold_version=1 sau 62s
+[PASS] 3. xóa khách -> biến mất khỏi Gold  C-1201: thêm -> có trong Gold sau 60s; xóa -> 404 sau 60s
+[PASS] 4. chạy lại bronze 2 lần -> số dòng không đổi, Silver/Gold không đổi  bronze rows 2510 -> 2510; bronze changed=[False, False]; silver changed=False
+[PASS] Qdrant collection docs có dữ liệu  49 điểm (đoạn tài liệu)
+[PASS] 5a. 'Ai được phê duyệt hạn mức tín dụng?' -> tài liệu tín dụng  top: ['DOC-CREDIT-04', 'DOC-CREDIT-01', 'DOC-CREDIT-02', 'DOC-CREDIT-02', 'DOC-VENDOR-03']
+[PASS] 5b. lọc min_role trong truy vấn: viewer không thấy tài liệu analyst  viewer top: ['DOC-DATA-02', 'DOC-CREDIT-01', 'DOC-CREDIT-02']; analyst top: ['DOC-CREDIT-06', 'DOC-CREDIT-06', 'DOC-DATA-02']
+[PASS] lineage OpenLineage START/COMPLETE/FAIL có rowCount  jobs gần đây: ['pipeline.bronze', 'pipeline.contract', 'pipeline.gold', 'pipeline.publish', 'pipeline.silver']
+    ví dụ: pipeline.silver COMPLETE silver/accounts rowCount=200
+# tổng: 16 mục, 0 FAIL
+# RAM sau CP3 (docker stats 2026-12-15T17:16:27+07:00):
+vin-day28-airflow-scheduler-1	762.8MiB / 1.758GiB
+vin-day28-airflow-1	1.394GiB / 1.758GiB
+vin-day28-pipeline-1	238.9MiB / 2GiB
+vin-day28-connect-1	772.6MiB / 1.27GiB
+vin-day28-kafka-1	453.8MiB / 1.172GiB
+vin-day28-vllm-embedding-1	3.488GiB / 5GiB
+vin-day28-litellm-1	1013MiB / 2GiB
+vin-day28-minio-1	201.4MiB / 800MiB
+vin-day28-qdrant-1	65.66MiB / 1GiB
+vin-day28-postgres-1	122MiB / 1GiB
