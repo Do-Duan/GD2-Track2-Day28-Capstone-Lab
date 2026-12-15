@@ -1,0 +1,112 @@
+# Data contract cho tầng Silver (kiểu ODCS v3). Mỗi kiểm tra là một câu SQL (DuckDB) CHỌN CÁC DÒNG VI PHẠM;
+# engine đếm số dòng trả về: 0 = đạt. Vi phạm bất kỳ -> bước contract trả 422, Gold không công bố, có quarantine.
+# View có sẵn: accounts, orders, credit_requests (suite cdc); documents (suite docs).
+apiVersion: v3.0.0
+kind: DataContract
+id: vin-day28-silver
+name: Trợ lý dữ liệu nội bộ - Silver
+version: 1.0.0
+status: active
+domain: sales-credit
+description:
+  purpose: Đảm bảo dữ liệu CRM/ERP và tài liệu chính sách đúng trước khi công bố Gold / nạp Qdrant.
+
+schema:
+  # ============================ suite cdc ============================
+  - name: accounts
+    suite: cdc
+    physicalName: silver/accounts
+    quality:
+      - name: accounts_not_empty
+        description: Bảng khách hàng không rỗng
+        query: SELECT 'empty' AS problem WHERE (SELECT COUNT(*) FROM accounts) = 0
+      - name: accounts_id_unique
+        query: SELECT id, COUNT(*) AS n FROM accounts GROUP BY id HAVING COUNT(*) > 1
+      - name: accounts_id_format
+        query: SELECT id FROM accounts WHERE id IS NULL OR NOT regexp_full_match(id, 'C-[0-9]+')
+      - name: accounts_text_not_empty
+        description: display_name, region không rỗng
+        query: >
+          SELECT id, display_name, region FROM accounts
+          WHERE display_name IS NULL OR trim(display_name) = '' OR region IS NULL OR trim(region) = ''
+      - name: accounts_segment_domain
+        query: SELECT id, segment FROM accounts WHERE segment IS NULL OR segment NOT IN ('sme', 'mid', 'enterprise')
+      - name: accounts_status_domain
+        query: SELECT id, status FROM accounts WHERE status IS NULL OR status NOT IN ('active', 'paused', 'pending')
+      - name: accounts_credit_non_negative
+        query: SELECT id, credit_vnd FROM accounts WHERE credit_vnd IS NULL OR credit_vnd < 0
+      - name: accounts_credit_within_segment_cap
+        description: Trần hạn mức theo phân khúc (DOC-CREDIT-01) - sme 400 triệu, mid 2 tỷ, enterprise 10 tỷ
+        query: >
+          SELECT id, segment, credit_vnd FROM accounts
+          WHERE credit_vnd > CASE segment WHEN 'sme' THEN 400000000 WHEN 'mid' THEN 2000000000
+                                          WHEN 'enterprise' THEN 10000000000 END
+
+  - name: orders
+    suite: cdc
+    physicalName: silver/orders
+    quality:
+      - name: orders_not_empty
+        query: SELECT 'empty' AS problem WHERE (SELECT COUNT(*) FROM orders) = 0
+      - name: orders_id_unique_format
+        query: >
+          SELECT id FROM orders WHERE id IS NULL OR NOT regexp_full_match(id, 'O-[0-9]+')
+          UNION ALL SELECT id FROM orders GROUP BY id HAVING COUNT(*) > 1
+      - name: orders_account_fk
+        description: account_id phải tồn tại trong accounts
+        query: SELECT o.id, o.account_id FROM orders o LEFT JOIN accounts a ON a.id = o.account_id WHERE a.id IS NULL
+      - name: orders_amount_non_negative
+        query: SELECT id, amount_vnd FROM orders WHERE amount_vnd IS NULL OR amount_vnd < 0
+      - name: orders_status_domain
+        query: SELECT id, status FROM orders WHERE status IS NULL OR status NOT IN ('draft', 'confirmed', 'paid')
+
+  - name: credit_requests
+    suite: cdc
+    physicalName: silver/credit_requests
+    quality:
+      - name: credit_requests_id_unique_format
+        query: >
+          SELECT id FROM credit_requests WHERE id IS NULL OR NOT regexp_full_match(id, 'R-[0-9]+')
+          UNION ALL SELECT id FROM credit_requests GROUP BY id HAVING COUNT(*) > 1
+      - name: credit_requests_account_fk
+        query: >
+          SELECT r.id, r.account_id FROM credit_requests r LEFT JOIN accounts a ON a.id = r.account_id
+          WHERE a.id IS NULL
+      - name: credit_requests_amount_positive
+        query: SELECT id, requested_vnd FROM credit_requests WHERE requested_vnd IS NULL OR requested_vnd <= 0
+      - name: credit_requests_status_domain
+        query: >
+          SELECT id, status FROM credit_requests
+          WHERE status IS NULL OR status NOT IN ('submitted', 'approved', 'rejected')
+      - name: credit_requests_idempotency_key
+        description: idempotency_key duy nhất, dài 8-80 ký tự
+        query: >
+          SELECT id, idempotency_key FROM credit_requests
+          WHERE idempotency_key IS NULL OR length(idempotency_key) NOT BETWEEN 8 AND 80
+          UNION ALL SELECT MIN(id), idempotency_key FROM credit_requests GROUP BY idempotency_key HAVING COUNT(*) > 1
+      - name: credit_requests_reason_not_empty
+        query: SELECT id FROM credit_requests WHERE reason IS NULL OR trim(reason) = ''
+
+  # ============================ suite docs ============================
+  - name: documents
+    suite: docs
+    physicalName: silver/documents
+    quality:
+      - name: documents_not_empty
+        query: SELECT 'empty' AS problem WHERE (SELECT COUNT(*) FROM documents) = 0
+      - name: documents_id_format_unique
+        description: Mã DOC-<NHÓM>-<NN>, duy nhất
+        query: >
+          SELECT id FROM documents WHERE id IS NULL OR NOT regexp_full_match(id, 'DOC-[A-Z]+-[0-9]{2,}')
+          UNION ALL SELECT id FROM documents GROUP BY id HAVING COUNT(*) > 1
+      - name: documents_required_text
+        description: title và content không rỗng
+        query: >
+          SELECT id FROM documents
+          WHERE title IS NULL OR trim(title) = '' OR content IS NULL OR trim(content) = ''
+      - name: documents_min_role_valid
+        query: SELECT id, min_role FROM documents WHERE min_role IS NULL OR min_role NOT IN ('viewer', 'analyst', 'admin')
+      - name: documents_category_valid
+        query: >
+          SELECT id, category FROM documents
+          WHERE category IS NULL OR category NOT IN ('credit', 'order', 'data', 'ops', 'privacy', 'agent', 'vendor')

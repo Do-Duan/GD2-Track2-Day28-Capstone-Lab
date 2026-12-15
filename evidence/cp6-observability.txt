@@ -1,0 +1,41 @@
+[PASS] Prometheus 10/10 target up  agent-api=up, litellm=up, mcp-actions=up, mcp-data=up, mcp-knowledge=up, pipeline=up, prometheus=up, qdrant=up, research-agent=up, sandbox-runner=up
+[PASS] SLO rule nạp (recording + alert), health ok  10 rule
+[PASS] nhàn rỗi: không alert nào firing, nhịp tim bronze còn tươi  firing=[], tuổi nhịp tim=26s
+    chat (analyst): HTTP 200 tool_calls=['query_gold', 'get_lineage']
+    chat (analyst): HTTP 200 tool_calls=['run_python']
+    chat (analyst): HTTP 200 tool_calls=['ask_research_agent']
+    chat (viewer): HTTP 200 tool_calls=['read_erp']
+[PASS] đủ metrics bắt buộc trong Prometheus  thiếu=[]
+[PASS] Grafana chạy, datasource Prometheus OK, dashboard được provisioning  17 panel
+[PASS] Grafana >= 12 panel có dữ liệu (17/17)  trống=[]
+[PASS] Langfuse: trace agent-chat, session_id=<user>:<thread>, có span TOOL và GENERATION  sau 0s, session=analyst:cp6-186bf98d, tool span=['get_lineage', 'query_gold']
+[PASS] Langfuse: LiteLLM gửi trace riêng litellm-acompletion, nối với agent-chat (metadata agent_trace_id + traceparent)  1 trace LiteLLM, 1 nối đúng trace agent
+[PASS] trace không chứa mật khẩu/khóa  lộ=[]
+    tắt pipeline ...
+[PASS] tắt pipeline -> ScrapeDown{job=pipeline} + PipelineStalled firing  sau 70s, firing=[('PipelineStalled', ''), ('ScrapeDown', 'pipeline')]
+    bật lại pipeline ...
+[PASS] bật lại -> ScrapeDown và PipelineStalled hết  sau 30s, firing=[]
+# tổng: 11 mục, 0 FAIL
+# RAM sau CP6 (docker stats 2026-12-15T20:16:56+07:00):
+vin-day28-agent-api-1	137.5MiB / 512MiB
+vin-day28-litellm-1	1.128GiB / 2GiB
+vin-day28-grafana-1	152.6MiB / 512MiB
+vin-day28-prometheus-1	70.37MiB / 512MiB
+vin-day28-langfuse-web-1	936.5MiB / 1.27GiB
+vin-day28-langfuse-worker-1	388.6MiB / 900MiB
+vin-day28-airflow-1	768.7MiB / 1.758GiB
+vin-day28-clickhouse-1	215.8MiB / 1.172GiB
+vin-day28-redis-1	10.47MiB / 256MiB
+vin-day28-sandbox-runner-1	42.91MiB / 384MiB
+vin-day28-mcp-actions-1	54.84MiB / 384MiB
+vin-day28-mcp-data-1	60.23MiB / 384MiB
+vin-day28-mcp-knowledge-1	50.87MiB / 384MiB
+vin-day28-research-agent-1	61.84MiB / 384MiB
+vin-day28-airflow-scheduler-1	579.6MiB / 1.758GiB
+vin-day28-pipeline-1	127.5MiB / 2GiB
+vin-day28-connect-1	645.1MiB / 1.27GiB
+vin-day28-kafka-1	452.5MiB / 1.172GiB
+vin-day28-vllm-embedding-1	2.69GiB / 5GiB
+vin-day28-minio-1	117.6MiB / 800MiB
+vin-day28-qdrant-1	61.04MiB / 1GiB
+vin-day28-postgres-1	195.1MiB / 1GiB

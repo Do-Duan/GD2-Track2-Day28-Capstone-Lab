@@ -2,7 +2,7 @@
 
 | Họ tên | MSSV | GitHub | Vai chính | Vai phụ |
 |---|---|---|---|---|
-| _(điền)_ | | | | |
+| Đỗ Đức Duẩn | 2A202603590 | Do-Duan | Platform, Data, Gateway/Tools, Agent, Observability | Tích hợp/Báo cáo (nhóm 1 người, làm cùng trợ lý AI Claude) |
 
 Vai gợi ý (nhóm 3 người gộp bớt, nhóm 6 người tách riêng):
 - **Platform**: compose, mạng, volume, healthcheck, `make up`, secret/env.
