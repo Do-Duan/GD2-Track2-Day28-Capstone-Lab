@@ -16,20 +16,24 @@ agent-api (FastAPI + LangChain create_agent, nhớ hội thoại Postgres, duy�
 Prometheus + Grafana (SLO) ; Langfuse (+ClickHouse, Redis) trace
 ```
 
-## Chạy từ máy trống (7 lệnh)
+## Chạy từ máy trống (4 lệnh)
 
 Cần: Docker Desktop/Engine (Compose v2) cấp **>= 12 GiB RAM, 6 CPU**, ~40 GiB đĩa; `git`, `make`, `python` >= 3.11.
 Trên Windows dùng Git Bash hoặc PowerShell (Makefile gọi `python scripts/...`, không cần bash).
 
 ```bash
 git clone <repo> day28 && cd day28
-make init-env        # sinh .env (bí mật ngẫu nhiên) + mẫu .llm.env
-# sửa .llm.env: LLM_API_KEY, LLM_MODEL (vd deepseek/deepseek-v4.1-flash-1214), LLM_PROVIDER (vd openrouter)
-make models          # tải mô hình embedding 384 chiều vào ./models (một lần)
-make up              # dựng 22 container theo thứ tự phụ thuộc, nạp dữ liệu mẫu, tạo bucket + virtual key; chạy lại an toàn
+printf 'LLM_MODEL=openrouter/deepseek/deepseek-v4.1-flash-1214\nLLM_API_KEY=<khóa của bạn>\n' > .llm.env
+make up              # tự sinh .env (bí mật ngẫu nhiên) + tải mô hình embedding nếu chưa có, dựng 22 container,
+                     # nạp dữ liệu mẫu, tạo bucket + virtual key, chạy lượt DAG đầu; chạy lại an toàn
 make test            # bộ chấp nhận 10 case (gọi /chat thật), thoát 1 nếu rớt
-make verify          # tự kiểm CP1–CP7 (Airflow thật, tắt/bật pipeline để thử alert; ~20 phút)
 ```
+
+- `.llm.env`: `LLM_MODEL` theo cú pháp LiteLLM (`openrouter/...`, `openai/gpt-4o-mini`, `anthropic/claude-haiku-4-5`...);
+  khóa đặt ở `LLM_API_KEY` hoặc tên riêng của nhà cung cấp (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, ...). Tùy chọn:
+  `LLM_PROVIDER` (tiền tố ghép vào model), `LLM_INPUT_COST_PER_MTOK`/`LLM_OUTPUT_COST_PER_MTOK` (giá để tính chi phí).
+- Lần đầu `make up` còn pull ~8 GiB image và build MinIO (từ mã nguồn) + các image dịch vụ: lâu, tùy mạng (có thể chạy trước `make pull`). Khi đã có image, `make up` trên volume trống ~4 phút.
+- `make verify`: tự kiểm CP1–CP7 (Airflow thật, tắt/bật pipeline để thử alert; ~20 phút).
 
 Khác: `make doctor` (kiểm máy), `make status`, `make stop`, `make check-secrets`, `make evidence-cpN`.
 Đổi nhà cung cấp/model: chỉ sửa `.llm.env` rồi `docker compose -p vin-day28 up -d litellm`.

@@ -22,6 +22,13 @@ def main() -> None:
     if provider and not model.startswith(provider + "/"):
         model = f"{provider}/{model}"
     os.environ["LLM_FULL_MODEL"] = model
+    # LLM_API_KEY trống -> dùng biến khóa riêng của nhà cung cấp nếu có (OPENROUTER_API_KEY, OPENAI_API_KEY, ...)
+    if not os.environ.get("LLM_API_KEY", "").strip():
+        prov = model.split("/", 1)[0].upper().replace("-", "_")
+        fallback = os.environ.get(f"{prov}_API_KEY", "").strip()
+        if not fallback:
+            sys.exit(f"thiếu khóa: đặt LLM_API_KEY (hoặc {prov}_API_KEY) trong .llm.env")
+        os.environ["LLM_API_KEY"] = fallback
     # giá mặc định ~ hạng model nhỏ-rẻ; nên đặt đúng giá thật trong .llm.env
     inp = float(os.environ.get("LLM_INPUT_COST_PER_MTOK", "0.3"))
     out = float(os.environ.get("LLM_OUTPUT_COST_PER_MTOK", "1.2"))

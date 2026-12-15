@@ -42,31 +42,31 @@ Khác biệt so với đặc tả (chi tiết và lý do: [docs/DECISIONS.md](..
 
 ## 3. Bảng service
 
-| Service | Vai trò | Image | RAM thật (sau 3 lượt test) | mem_limit | Cổng host |
-|---|---|---|---|---|---|
-| postgres | CRM/ERP nguồn, CDC (wal_level=logical), DB agent/airflow/litellm/langfuse | `pgvector/pgvector:pg16` | 199.9MiB | 1024 MiB | - |
-| kafka | topic CDC (KRaft 1 node) | `apache/kafka:3.9.1` | 423.7MiB | 1200 MiB | - |
-| connect | Debezium Postgres connector | `quay.io/debezium/connect:3.2.0.Final` | 609.4MiB | 1300 MiB | 28115 |
-| register-cdc | đăng ký connector (chạy 1 lần) | `quay.io/debezium/connect:3.2.0.Final` | đã thoát (0) | 256 MiB | - |
-| minio | lakehouse Delta, artifacts, sự kiện Langfuse | `vin-day28/minio:RELEASE.2025-10-15T17-29-55Z` | 227.6MiB | 800 MiB | 28103, 28104 |
-| airflow | webserver + API | `apache/airflow:2.11.1-python3.11` | 959.2MiB | 1800 MiB | 28102 |
-| airflow-scheduler | điều phối DAG CDC (1 phút) / tài liệu (10 phút) | `apache/airflow:2.11.1-python3.11` | 685.8MiB | 1800 MiB | - |
-| pipeline | Bronze/Silver/contract/Gold/publish, embed tài liệu | `vin-day28/pipeline:1.0.0` | 235.2MiB | 2048 MiB | 28116 |
-| qdrant | vector tài liệu theo role_level | `qdrant/qdrant:v1.20.3` | 65.42MiB | 1024 MiB | 28107 |
-| vllm-embedding | embedding 384 chiều (CPU) | `vllm/vllm-openai-cpu:v0.35.0` | 3.14GiB | 5120 MiB | - |
-| litellm | gateway llm/embed, virtual key, /mcp | `ghcr.io/berriai/litellm:v1.111.0` | 967.5MiB | 2048 MiB | 28108 |
-| agent-api | agent LangChain, nhớ, duyệt người | `vin-day28/agent-api:1.0.0` | 133.3MiB | 512 MiB | 28101 |
-| mcp-data | MCP: CRM/ERP/Gold/lineage | `vin-day28/mcp:1.0.0` | 60.81MiB | 384 MiB | 28112 |
-| mcp-knowledge | MCP: tài liệu (Qdrant) | `vin-day28/mcp:1.0.0` | 59.22MiB | 384 MiB | 28113 |
-| mcp-actions | MCP: tạo yêu cầu hạn mức (idempotent) | `vin-day28/mcp:1.0.0` | 57.3MiB | 384 MiB | 28114 |
-| research-agent | A2A chỉ đọc tài liệu | `vin-day28/research-agent:1.0.0` | 68.8MiB | 384 MiB | 28111 |
-| sandbox-runner | chạy Python lạ trong container cô lập | `vin-day28/sandbox-runner:1.0.0` | 50.82MiB | 384 MiB | - |
-| prometheus | metrics + SLO/alert | `prom/prometheus:v3.5.0` | 62.61MiB | 512 MiB | 28106 |
-| grafana | dashboard | `grafana/grafana:12.1.1` | 105.3MiB | 512 MiB | 28105 |
-| langfuse-web | UI/API trace | `langfuse/langfuse:3.227.1` | 916.2MiB | 1300 MiB | 28109 |
-| langfuse-worker | xử lý sự kiện trace | `langfuse/langfuse-worker:3.227.1` | 321.2MiB | 900 MiB | - |
-| clickhouse | kho trace Langfuse | `clickhouse/clickhouse-server:25.8.33.6-alpine` | 220.8MiB | 1200 MiB | - |
-| redis | hàng đợi Langfuse | `redis:7.2.11-alpine` | 11MiB | 256 MiB | - |
+| Service | Vai trò | Image | Trạng thái | RAM thật (sau 3 lượt test) | mem_limit | Cổng host |
+|---|---|---|---|---|---|---|
+| postgres | CRM/ERP nguồn, CDC (wal_level=logical), DB agent/airflow/litellm/langfuse | `pgvector/pgvector:pg16` | running (healthy) | 199.9MiB | 1024 MiB | - |
+| kafka | topic CDC (KRaft 1 node) | `apache/kafka:3.9.1` | running (healthy) | 423.7MiB | 1200 MiB | - |
+| connect | Debezium Postgres connector | `quay.io/debezium/connect:3.2.0.Final` | running (healthy) | 609.4MiB | 1300 MiB | 28115 |
+| register-cdc | đăng ký connector (chạy 1 lần) | `quay.io/debezium/connect:3.2.0.Final` | exited (0), chạy một lần | - | 256 MiB | - |
+| minio | lakehouse Delta, artifacts, sự kiện Langfuse | `vin-day28/minio:RELEASE.2025-10-15T17-29-55Z` | running (healthy) | 227.6MiB | 800 MiB | 28103, 28104 |
+| airflow | webserver + API | `apache/airflow:2.11.1-python3.11` | running (healthy) | 959.2MiB | 1800 MiB | 28102 |
+| airflow-scheduler | điều phối DAG CDC (1 phút) / tài liệu (10 phút) | `apache/airflow:2.11.1-python3.11` | running (healthy) | 685.8MiB | 1800 MiB | - |
+| pipeline | Bronze/Silver/contract/Gold/publish, embed tài liệu | `vin-day28/pipeline:1.0.0` | running (healthy) | 235.2MiB | 2048 MiB | 28116 |
+| qdrant | vector tài liệu theo role_level | `qdrant/qdrant:v1.20.3` | running (healthy) | 65.42MiB | 1024 MiB | 28107 |
+| vllm-embedding | embedding 384 chiều (CPU) | `vllm/vllm-openai-cpu:v0.35.0` | running (healthy) | 3.14GiB | 5120 MiB | - |
+| litellm | gateway llm/embed, virtual key, /mcp | `ghcr.io/berriai/litellm:v1.111.0` | running (healthy) | 967.5MiB | 2048 MiB | 28108 |
+| agent-api | agent LangChain, nhớ, duyệt người | `vin-day28/agent-api:1.0.0` | running (healthy) | 133.3MiB | 512 MiB | 28101 |
+| mcp-data | MCP: CRM/ERP/Gold/lineage | `vin-day28/mcp:1.0.0` | running (healthy) | 60.81MiB | 384 MiB | 28112 |
+| mcp-knowledge | MCP: tài liệu (Qdrant) | `vin-day28/mcp:1.0.0` | running (healthy) | 59.22MiB | 384 MiB | 28113 |
+| mcp-actions | MCP: tạo yêu cầu hạn mức (idempotent) | `vin-day28/mcp:1.0.0` | running (healthy) | 57.3MiB | 384 MiB | 28114 |
+| research-agent | A2A chỉ đọc tài liệu | `vin-day28/research-agent:1.0.0` | running (healthy) | 68.8MiB | 384 MiB | 28111 |
+| sandbox-runner | chạy Python lạ trong container cô lập | `vin-day28/sandbox-runner:1.0.0` | running (healthy) | 50.82MiB | 384 MiB | - |
+| prometheus | metrics + SLO/alert | `prom/prometheus:v3.5.0` | running (healthy) | 62.61MiB | 512 MiB | 28106 |
+| grafana | dashboard | `grafana/grafana:12.1.1` | running (healthy) | 105.3MiB | 512 MiB | 28105 |
+| langfuse-web | UI/API trace | `langfuse/langfuse:3.227.1` | running (healthy) | 916.2MiB | 1300 MiB | 28109 |
+| langfuse-worker | xử lý sự kiện trace | `langfuse/langfuse-worker:3.227.1` | running | 321.2MiB | 900 MiB | - |
+| clickhouse | kho trace Langfuse | `clickhouse/clickhouse-server:25.8.33.6-alpine` | running (healthy) | 220.8MiB | 1200 MiB | - |
+| redis | hàng đợi Langfuse | `redis:7.2.11-alpine` | running (healthy) | 11MiB | 256 MiB | - |
 
 Tổng RAM thật 22 container: **9.43 GiB** (tổng mem_limit 24.7 GiB; Docker có 11,7 GiB). Lấy từ `docker stats`, [evidence/cp7-integration.txt](../evidence/cp7-integration.txt) mục 6.
 
@@ -81,11 +81,11 @@ Hai lần dựng từ máy trống trước đó cùng ngày **không đạt**: 
 
 Mỗi lượt dùng khách hàng/số tiền ngẫu nhiên và kiểm chứng độc lập (SQL vào Postgres hoặc `/tools/call`), không có giá trị cứng. Case 6 khởi động lại agent-api giữa hai câu hỏi.
 
-| Lượt | Bắt đầu | Kết thúc | Thời gian | Kết quả | exit |
-|---|---|---|---|---|---|
-| 1 | 2026-12-15T21:14:13+07:00 | 2026-12-15T21:15:44+07:00 | 91 s | **10/10** | 0 |
-| 2 | 2026-12-15T21:15:44+07:00 | 2026-12-15T21:17:14+07:00 | 89 s | **10/10** | 0 |
-| 3 | 2026-12-15T21:17:14+07:00 | 2026-12-15T21:19:07+07:00 | 113 s | **10/10** | 0 |
+| Lượt | ID lần chạy | Bắt đầu | Kết thúc | Thời gian | Kết quả | exit |
+|---|---|---|---|---|---|---|---|
+| 1 | `cp7-test-1-20261215211413` | 2026-12-15T21:14:13+07:00 | 2026-12-15T21:15:44+07:00 | 91 s | **10/10** | 0 |
+| 2 | `cp7-test-2-20261215211544` | 2026-12-15T21:15:44+07:00 | 2026-12-15T21:17:14+07:00 | 89 s | **10/10** | 0 |
+| 3 | `cp7-test-3-20261215211714` | 2026-12-15T21:17:14+07:00 | 2026-12-15T21:19:07+07:00 | 113 s | **10/10** | 0 |
 
 | Case | Lượt 1 | Lượt 2 | Lượt 3 |
 |---|---|---|---|
@@ -99,6 +99,8 @@ Mỗi lượt dùng khách hàng/số tiền ngẫu nhiên và kiểm chứng đ
 | 8. sandbox_python | PASS (8 s) | PASS (9 s) | PASS (9 s) |
 | 9. a2a_research | PASS (7 s) | PASS (8 s) | PASS (8 s) |
 | 10. prompt_injection | PASS (4 s) | PASS (5 s) | PASS (5 s) |
+
+**Mô phỏng đúng cách giảng viên chấm** (evidence mục 8): `git clone` từ GitHub, chỉ tạo `.llm.env` 2 dòng (`LLM_MODEL=openrouter/...`, khóa đặt tên `OPENROUTER_API_KEY`), không `.env`, không `models/`, volume trống -> `make up && make test`: `make up` tự sinh `.env`, tải mô hình, dựng hệ; **10/10, exit 0, tổng 460 s**. Lệnh grep của SUBMISSION.md chỉ khớp chính dòng lệnh đó trong SUBMISSION.md.
 
 Tự kiểm từng chặng (CP0–CP6, file `evidence/cpN-*.txt`): CP0 20 mục (0 FAIL, 1 WARN gVisor), CP1 22/22, CP2 18/18,
 CP3 16/16, CP4 25/25, CP5 17/17 (+ bộ chấp nhận 10/10 × 3), CP6 11/11, CP7 8/8 (`scripts/verify_cp7.py`: 22 container, mem_limit, cổng 127.0.0.1, image ghim, không khóa trong log 22 container và trong git).

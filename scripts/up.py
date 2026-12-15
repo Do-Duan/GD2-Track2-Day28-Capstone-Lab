@@ -16,15 +16,18 @@ TIMEOUT_S = 900
 
 
 def precheck() -> bool:
-    ok = True
-    for f in (".env", ".llm.env"):
-        if not (ROOT / f).exists():
-            print(f"thiếu {f}: chạy `make init-env` (và điền key vào .llm.env)")
-            ok = False
+    """Máy trống (git clone + .llm.env): tự sinh .env và tải mô hình embedding, để `make up && make test` chạy được
+    ngay. Cả hai bước idempotent; .llm.env (khóa mô hình) thì người chạy phải tự cung cấp."""
+    if not (ROOT / ".llm.env").exists():
+        print("thiếu .llm.env: tạo file với LLM_MODEL và LLM_API_KEY (xem README) rồi chạy lại")
+        return False
+    if subprocess.run([sys.executable, str(ROOT / "scripts" / "init_env.py")]).returncode != 0:
+        return False
     if not (ROOT / "models" / "paraphrase-multilingual-MiniLM-L12-v2" / "modules.json").exists():
-        print("thiếu mô hình embedding: chạy `make models`")
-        ok = False
-    return ok
+        print("chưa có mô hình embedding: tải (make models) ...", flush=True)
+        if subprocess.run([sys.executable, str(ROOT / "scripts" / "models.py")]).returncode != 0:
+            return False
+    return True
 
 
 def states() -> list[dict]:
