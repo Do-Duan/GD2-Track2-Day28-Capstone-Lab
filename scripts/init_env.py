@@ -87,6 +87,12 @@ def main() -> int:
             val = secrets.token_hex(16)  # 32 ký tự >= 24 theo yêu cầu
             if key == "LITELLM_MASTER_KEY" or key.startswith("LITELLM_KEY_"):
                 val = "sk-" + val  # LiteLLM yêu cầu khóa bắt đầu bằng sk-
+            elif key == "LANGFUSE_ENCRYPTION_KEY":
+                val = secrets.token_hex(32)  # Langfuse yêu cầu đúng 256 bit = 64 hex
+            elif key == "LANGFUSE_PUBLIC_KEY":
+                val = "pk-lf-" + val
+            elif key == "LANGFUSE_SECRET_KEY":
+                val = "sk-lf-" + val
             created.append(key)
         lines.append(f"{key}={val}")
     # giữ lại biến người dùng tự thêm vào .env

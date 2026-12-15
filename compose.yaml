@@ -9,7 +9,7 @@ x-airflow-env: &airflow-env
   AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
   AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Ho_Chi_Minh
   AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?}
-  AIRFLOW__WEBSERVER__WORKERS: "2"
+  AIRFLOW__WEBSERVER__WORKERS: "1"   # tiết kiệm RAM (CP6)
   AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "False"
   AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
   AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "True"
@@ -47,6 +47,36 @@ x-mcp-service: &mcp-service
     retries: 30
     start_period: 10s
 
+x-langfuse-env: &langfuse-env
+  DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:?}@postgres:5432/langfuse
+  SALT: ${LANGFUSE_SALT:?}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?}
+  TELEMETRY_ENABLED: "false"
+  LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${REDIS_PASSWORD:?}
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-lakeadmin}
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-lakeadmin}
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  NODE_OPTIONS: --max-old-space-size=512
+
 x-defaults: &defaults
   restart: unless-stopped
   logging:
@@ -66,6 +96,11 @@ volumes:
   qdrant-data: {}
   kafka-data: {}
   airflow-logs: {}
+  clickhouse-data: {}
+  clickhouse-logs: {}
+  redis-data: {}
+  prometheus-data: {}
+  grafana-data: {}
 
 services:
   # ======================= CP1 · Core =======================
@@ -195,6 +230,10 @@ services:
       STORE_MODEL_IN_DB: "False"
       LITELLM_LOG: "INFO"
       LITELLM_TELEMETRY: "False"
+      # Trace LiteLLM -> Langfuse (trace riêng "litellm-acompletion"); khóa project tạo headless bởi langfuse-web
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?}
+      LANGFUSE_HOST: http://langfuse-web:3000
     volumes:
       - ./infra/litellm:/app/day28:ro
     ports:
@@ -471,6 +510,9 @@ services:
       RESEARCH_AGENT_URL: http://research-agent:8000
       A2A_TOKEN: ${A2A_TOKEN:?}
       AGENT_MAX_TOKENS: "4000"
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?}
+      LANGFUSE_HOST: http://langfuse-web:3000
     ports:
       - "127.0.0.1:28101:8000"
     networks: [core-net, agents-net, obs-net, sandbox-net]
@@ -489,3 +531,143 @@ services:
       timeout: 5s
       retries: 30
       start_period: 20s
+
+  # ======================= CP6 · Quan sát =======================
+  clickhouse:
+    <<: *defaults
+    image: clickhouse/clickhouse-server:25.8.33.6-alpine
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "0"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - clickhouse-logs:/var/log/clickhouse-server
+      - ./infra/clickhouse/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+      - ./infra/clickhouse/low-memory-users.xml:/etc/clickhouse-server/users.d/low-memory-users.xml:ro
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    networks: [obs-net]
+    mem_limit: 1200m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  redis:
+    <<: *defaults
+    image: redis:7.2.11-alpine
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 128mb --maxmemory-policy noeviction --appendonly yes --save ''"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    volumes:
+      - redis-data:/data
+    networks: [obs-net]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  langfuse-worker:
+    <<: *defaults
+    image: langfuse/langfuse-worker:3.227.1
+    environment:
+      <<: *langfuse-env
+    networks: [core-net, obs-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    mem_limit: 900m
+
+  langfuse-web:
+    <<: *defaults
+    image: langfuse/langfuse:3.227.1
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_URL: http://localhost:28109
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?}
+      AUTH_DISABLE_SIGNUP: "true"
+      HOSTNAME: 0.0.0.0
+      LANGFUSE_INIT_ORG_ID: vin-day28
+      LANGFUSE_INIT_ORG_NAME: VIN Day28
+      LANGFUSE_INIT_PROJECT_ID: day28
+      LANGFUSE_INIT_PROJECT_NAME: day28-assistant
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_ADMIN_EMAIL:-admin@vin-day28.local}
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:?}
+      NODE_OPTIONS: --max-old-space-size=900   # 512 MiB làm web hết heap khi khởi động
+    ports:
+      - "127.0.0.1:28109:3000"
+    networks: [core-net, obs-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    mem_limit: 1300m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/public/health | grep -q OK"]
+      interval: 15s
+      timeout: 10s
+      retries: 60
+      start_period: 60s
+
+  prometheus:
+    <<: *defaults
+    image: prom/prometheus:v3.5.0
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        umask 077 && printf %s "$$QDRANT_API_KEY" > /tmp/qdrant_api_key &&
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml
+        --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=3d --web.enable-lifecycle
+    environment:
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?}
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/slo.yaml:/etc/prometheus/slo.yaml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:28106:9090"
+    networks: [obs-net]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/ready | grep -q Ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  grafana:
+    <<: *defaults
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/day28.json
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:28105:3000"
+    networks: [obs-net]
+    depends_on:
+      prometheus: { condition: service_healthy }
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 30

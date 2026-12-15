@@ -9,7 +9,7 @@ endif
 
 COMPOSE := docker compose -p vin-day28
 
-.PHONY: help doctor init-env pull check-secrets evidence-cp0 evidence-cp1 evidence-cp2 evidence-cp3 evidence-cp4 evidence-cp5 data models up bootstrap test verify stop status
+.PHONY: help doctor init-env pull check-secrets evidence-cp0 evidence-cp1 evidence-cp2 evidence-cp3 evidence-cp4 evidence-cp5 evidence-cp6 data models up bootstrap test verify stop status
 
 help:
 	@echo "CP0: make doctor | init-env | pull | check-secrets | evidence-cp0"
@@ -47,7 +47,7 @@ test:              ## bộ chấp nhận 10 case (tests/ACCEPTANCE.md), gọi /c
 	$(PYTHON) scripts/acceptance.py
 
 verify:            ## kiểm từng chặng đã làm
-	$(PYTHON) scripts/verify_cp1.py && $(PYTHON) scripts/verify_cp2.py && $(PYTHON) scripts/verify_cp3.py && $(PYTHON) scripts/verify_cp4.py && $(PYTHON) scripts/verify_cp5.py
+	$(PYTHON) scripts/verify_cp1.py && $(PYTHON) scripts/verify_cp2.py && $(PYTHON) scripts/verify_cp3.py && $(PYTHON) scripts/verify_cp4.py && $(PYTHON) scripts/verify_cp5.py && $(PYTHON) scripts/verify_cp6.py
 
 data:              ## sinh lại file dữ liệu mẫu (không nạp); seed lấy từ DATA_SEED
 	$(PYTHON) scripts/datagen.py --seed $(or $(DATA_SEED),28)
@@ -75,6 +75,10 @@ evidence-cp5:      ## ghi bằng chứng CP5 (agent-api, sandbox, 10 case) vào 
 	$(PYTHON) scripts/verify_cp5.py > evidence/cp5-agent.txt
 	$(PYTHON) scripts/acceptance.py >> evidence/cp5-agent.txt
 	@echo "đã ghi evidence/cp5-agent.txt"
+
+evidence-cp6:      ## ghi bằng chứng CP6 (Prometheus, SLO, Grafana, Langfuse, alert khi tắt pipeline) vào evidence/cp6-observability.txt
+	$(PYTHON) scripts/verify_cp6.py > evidence/cp6-observability.txt
+	@echo "đã ghi evidence/cp6-observability.txt"
 
 stop:
 	$(COMPOSE) stop

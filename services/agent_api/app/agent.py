@@ -57,11 +57,16 @@ def _dump(v) -> str:
     return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, default=str)
 
 
-def model(thread_key: str, sub: str, role: str) -> ChatOpenAI:
+def model(thread_key: str, sub: str, role: str, trace_id: str | None = None,
+          headers: dict | None = None) -> ChatOpenAI:
+    meta = {"session_id": thread_key, "trace_user_id": sub, "tags": ["agent-api", f"role:{role}"]}
+    if trace_id:
+        # Nối trace LiteLLM (riêng, "litellm-acompletion") với trace agent-chat qua metadata, KHÔNG gửi header
+        # traceparent: LiteLLM sẽ ghi vào chính trace agent-chat và đổi tên nó thành litellm-acompletion.
+        meta["trace_metadata"] = {"agent_trace_id": trace_id, **(headers or {})}
     return ChatOpenAI(model="llm", base_url=f"{config.LITELLM_URL}/v1", api_key=config.LITELLM_KEY,
                       temperature=0, max_tokens=config.MAX_TOKENS, timeout=120, max_retries=1,
-                      extra_body={"metadata": {"session_id": thread_key, "trace_user_id": sub,
-                                               "tags": ["agent-api", f"role:{role}"]}})
+                      extra_body={"metadata": meta})
 
 
 def _deny(name: str, role: str, schema: dict | None, description: str) -> StructuredTool:
@@ -194,8 +199,9 @@ async def build_tools(claims: dict, jwt_token: str, thread_key: str) -> list[Str
     return tools
 
 
-async def build_agent(claims: dict, jwt_token: str, thread_key: str, checkpointer):
+async def build_agent(claims: dict, jwt_token: str, thread_key: str, checkpointer, trace_id: str | None = None,
+                      headers: dict | None = None):
     tools = await build_tools(claims, jwt_token, thread_key)
-    return create_agent(model(thread_key, claims["sub"], claims["role"]), tools,
+    return create_agent(model(thread_key, claims["sub"], claims["role"], trace_id, headers), tools,
                         system_prompt=SYSTEM_PROMPT.format(sub=claims["sub"], role=claims["role"]),
                         checkpointer=checkpointer)

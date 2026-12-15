@@ -42,7 +42,7 @@ mcp_servers:
 
 litellm_settings:
   drop_params: true
-  callbacks: ["prometheus"]
+  callbacks: ["prometheus", "langfuse"]
   require_auth_for_metrics_endpoint: false   # Prometheus scrape /metrics/ không cần khóa (chỉ số liệu, không bí mật)
   num_retries: 2
   request_timeout: 120

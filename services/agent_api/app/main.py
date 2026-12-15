@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from day28common import auth
 
-from . import backends, config
+from . import backends, config, tracing
 from .agent import TOOL_CALLS, TOOL_DENIED, build_agent, model
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -42,7 +42,9 @@ async def lifespan(_app: FastAPI):
     saver = AsyncPostgresSaver(pool)
     await saver.setup()
     STATE["saver"] = saver
+    tracing.client()
     yield
+    tracing.flush()
     await pool.close()
 
 
@@ -148,13 +150,20 @@ async def _respond(agent, cfg: dict, thread_id: str, claims: dict, thread_key: s
     return {"thread_id": thread_id, "status": "done", "answer": answer, "tool_calls": calls, "denied_tools": denied}
 
 
-async def _run(claims: dict, token: str, thread_id: str, payload) -> dict:
+async def _run(claims: dict, token: str, thread_id: str, payload, trace_input: dict) -> dict:
     thread_key = f"{claims['sub']}:{thread_id}"
-    cfg = {"configurable": {"thread_id": thread_key}, "recursion_limit": 40,
-           "metadata": {"session_id": thread_key, "user": claims["sub"]}}
-    agent = await build_agent(claims, token, thread_key, STATE["saver"])
-    await agent.ainvoke(payload, cfg)
-    return await _respond(agent, cfg, thread_id, claims, thread_key)
+    with tracing.chat_span(trace_input) as span, \
+            tracing.attributes(claims["sub"], thread_key, ["agent-api", f"role:{claims['role']}"]):
+        trace_id, headers = tracing.traceparent(span)
+        cfg = {"configurable": {"thread_id": thread_key}, "recursion_limit": 40, "callbacks": tracing.callbacks(),
+               "metadata": {"session_id": thread_key, "user": claims["sub"]}}
+        agent = await build_agent(claims, token, thread_key, STATE["saver"], trace_id, headers)
+        await agent.ainvoke(payload, cfg)
+        out = await _respond(agent, cfg, thread_id, claims, thread_key)
+        if span is not None:
+            span.update(output={k: out.get(k) for k in ("status", "answer", "tool_calls", "denied_tools")},
+                        metadata={"thread_id": thread_id, "role": claims["role"]})
+        return out
 
 
 async def _timed(coro):
@@ -179,7 +188,8 @@ async def chat(body: ChatIn, who=Depends(current)):
     if claims["role"] == "research":
         raise HTTPException(403, "vai trò research không dùng agent-api")
     thread_id = body.thread_id or uuid.uuid4().hex[:16]
-    return await _timed(_run(claims, token, thread_id, {"messages": [HumanMessage(body.message)]}))
+    return await _timed(_run(claims, token, thread_id, {"messages": [HumanMessage(body.message)]},
+                             {"message": body.message, "thread_id": thread_id}))
 
 
 @app.post("/chat/resume")
@@ -197,7 +207,8 @@ async def resume(body: ResumeIn, who=Depends(current)):
     if not cur.interrupts:
         raise HTTPException(409, "thread không có hành động nào đang chờ duyệt")
     return await _timed(_run(claims, token, body.thread_id,
-                             Command(resume={"approved": body.approve, "by": claims["sub"]})))
+                             Command(resume={"approved": body.approve, "by": claims["sub"]}),
+                             {"resume": {"approved": body.approve, "by": claims["sub"]}, "thread_id": body.thread_id}))
 
 
 @app.get("/threads/{thread_id}")
