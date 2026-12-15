@@ -1,0 +1,165 @@
+# Capstone Day 28 - Docker Compose (project vin-day28)
+# Bí mật lấy từ .env (sinh bởi `make init-env`) và .llm.env (chỉ litellm đọc). Cổng host chỉ bind 127.0.0.1.
+name: vin-day28
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+networks:
+  core-net: {}
+  agents-net: {}
+  obs-net: {}
+  sandbox-net: { internal: true }
+  models: { internal: true }     # vllm-embedding: không có đường ra Internet, chỉ LiteLLM vào được
+
+volumes:
+  pg-data: {}
+  s3-data: {}
+  qdrant-data: {}
+
+services:
+  # ======================= CP1 · Core =======================
+  postgres:
+    <<: *defaults
+    image: pgvector/pgvector:pg16
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - max_connections=200
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?chạy make init-env}
+      POSTGRES_DB: postgres
+      CDC_PASSWORD: ${CDC_PASSWORD:?}
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD:?}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD:?}
+      LANGFUSE_DB_PASSWORD: ${LANGFUSE_DB_PASSWORD:?}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [core-net]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d capstone"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  minio:   # MinIO build từ mã nguồn (image Docker Hub đã bị gỡ, xem docs/DECISIONS.md)
+    <<: *defaults
+    build: ./infra/minio
+    image: vin-day28/minio:RELEASE.2025-10-15T17-29-55Z
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-lakeadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      MINIO_PROMETHEUS_AUTH_TYPE: public
+      MINIO_BROWSER_REDIRECT: "false"
+    volumes:
+      - s3-data:/data
+    ports:
+      - "127.0.0.1:28103:9000"
+      - "127.0.0.1:28104:9001"
+    networks: [core-net]
+    mem_limit: 800m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  qdrant:
+    <<: *defaults
+    image: qdrant/qdrant:v1.20.3
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    ports:
+      - "127.0.0.1:28107:6333"
+    networks: [core-net, agents-net, obs-net]
+    mem_limit: 1g
+    healthcheck:   # image không có curl: dùng /dev/tcp của bash, /readyz không cần api-key
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf \"GET /readyz HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  vllm-embedding:
+    <<: *defaults
+    image: vllm/vllm-openai-cpu:v0.35.0
+    command:
+      - /models/paraphrase-multilingual-MiniLM-L12-v2
+      - --served-model-name
+      - embed
+      - --runner
+      - pooling
+      - --max-model-len
+      - "512"
+      - --port
+      - "8000"
+    environment:
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      VLLM_CPU_KVCACHE_SPACE: "1"
+      # vLLM lấy max_seq_length=128 từ sentence_bert_config; mô hình có 512 vị trí tuyệt đối nên 512 an toàn
+      VLLM_ALLOW_LONG_MAX_MODEL_LEN: "1"
+      VLLM_NO_USAGE_STATS: "1"
+      DO_NOT_TRACK: "1"
+    volumes:
+      - ./models:/models:ro
+    networks: [models]
+    shm_size: 1g
+    mem_limit: 5g
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+
+  litellm:
+    <<: *defaults
+    image: ghcr.io/berriai/litellm:v1.111.0
+    entrypoint: ["python3", "/app/day28/entrypoint.py"]
+    env_file:
+      - path: .llm.env
+        required: true
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?}
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?}@postgres:5432/litellm
+      STORE_MODEL_IN_DB: "False"
+      LITELLM_LOG: "INFO"
+      LITELLM_TELEMETRY: "False"
+    volumes:
+      - ./infra/litellm:/app/day28:ro
+    ports:
+      - "127.0.0.1:28108:4000"
+    networks: [core-net, agents-net, obs-net, models]
+    depends_on:
+      postgres: { condition: service_healthy }
+      vllm-embedding: { condition: service_healthy }
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness',timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s

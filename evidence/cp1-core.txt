@@ -1,0 +1,36 @@
+# verify CP1 - 2026-12-15T16:37:16+07:00
+[PASS] postgres pg_isready  /var/run/postgresql:5432 - accepting connections
+[PASS] postgres wal_level=logical  
+[PASS] postgres \dx có vector  vector 0.8.7
+[PASS] postgres 5 database  agent, airflow, capstone, langfuse, litellm
+[PASS] postgres vai trò tối thiểu quyền  agent_app, agent_state, airflow, cdc, ingest, langfuse, litellm
+[PASS] publication day28_publication gồm 3 bảng  3
+[PASS] agent_app chỉ INSERT credit_requests  true,false,false
+[PASS] S3 bucket lake  HTTP 200
+[PASS] S3 bucket artifacts  HTTP 200
+[PASS] S3 bucket langfuse  HTTP 200
+[PASS] S3 từ chối khóa sai  HTTP 403
+[PASS] Qdrant từ chối khi thiếu api-key  HTTP 401
+[PASS] Qdrant nhận api-key đúng  HTTP 200
+[PASS] vllm-embedding không có đường ra Internet  kết nối ra ngoài thất bại như mong đợi
+[PASS] LiteLLM /health/liveliness  HTTP 200 "I'm alive!"
+[PASS] LiteLLM key sai -> 401  HTTP 401
+[PASS] chat qua alias llm (virtual key agent-api)  HTTP 200 1.6s; trả lời: 'Thủ đô của Việt Nam là Hà Nội.'; tokens 111
+[PASS] virtual key pipeline không được gọi llm  HTTP 403
+[PASS] embeddings model embed = 384 chiều  HTTP 200 dims=[384, 384]
+[PASS] LiteLLM ghi spend (embed + llm)  spend log embed: 2 dòng; spend agent-api: 0.000069 USD
+[PASS] LiteLLM /metrics/ có chuỗi litellm_*  HTTP 200, 273 dòng litellm_*
+[PASS] cổng host chỉ bind 127.0.0.1  litellm 127.0.0.1:28108->4000/tcp | minio 127.0.0.1:28103->9000/tcp, 127.0.0.1:28104->9001/tcp | postgres 5432/tcp | qdrant 127.0.0.1:28107->6333/tcp | vllm-embedding
+# tổng: 22 mục, 0 FAIL
+SERVICE          STATUS                    PORTS
+litellm          Up 54 seconds (healthy)   127.0.0.1:28108->4000/tcp
+minio            Up 8 minutes (healthy)    127.0.0.1:28103->9000/tcp, 127.0.0.1:28104->9001/tcp
+postgres         Up 15 minutes (healthy)   5432/tcp
+qdrant           Up 15 minutes (healthy)   127.0.0.1:28107->6333/tcp
+vllm-embedding   Up 5 minutes (healthy)    
+NAME                         MEM USAGE / LIMIT   CPU %
+vin-day28-vllm-embedding-1   3.856GiB / 5GiB     1.84%
+vin-day28-litellm-1          1021MiB / 2GiB      0.32%
+vin-day28-minio-1            83.13MiB / 800MiB   0.10%
+vin-day28-qdrant-1           54.57MiB / 1GiB     0.23%
+vin-day28-postgres-1         88.94MiB / 1GiB     0.21%
