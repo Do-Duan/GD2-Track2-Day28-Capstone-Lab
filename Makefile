@@ -9,7 +9,7 @@ endif
 
 COMPOSE := docker compose -p vin-day28
 
-.PHONY: help doctor init-env pull check-secrets evidence-cp0 evidence-cp1 evidence-cp2 evidence-cp3 data models up bootstrap test verify stop status
+.PHONY: help doctor init-env pull check-secrets evidence-cp0 evidence-cp1 evidence-cp2 evidence-cp3 evidence-cp4 data models up bootstrap test verify stop status
 
 help:
 	@echo "CP0: make doctor | init-env | pull | check-secrets | evidence-cp0"
@@ -47,7 +47,7 @@ test:              ## CP7: bộ chấp nhận 10 case
 	@echo "chưa hiện thực (CP7)"; exit 1
 
 verify:            ## kiểm từng chặng đã làm
-	$(PYTHON) scripts/verify_cp1.py && $(PYTHON) scripts/verify_cp2.py && $(PYTHON) scripts/verify_cp3.py
+	$(PYTHON) scripts/verify_cp1.py && $(PYTHON) scripts/verify_cp2.py && $(PYTHON) scripts/verify_cp3.py && $(PYTHON) scripts/verify_cp4.py
 
 data:              ## sinh lại file dữ liệu mẫu (không nạp); seed lấy từ DATA_SEED
 	$(PYTHON) scripts/datagen.py --seed $(or $(DATA_SEED),28)
@@ -66,6 +66,10 @@ evidence-cp2:      ## ghi bằng chứng CP2 vào evidence/cp2-cdc.txt
 evidence-cp3:      ## ghi bằng chứng CP3 vào evidence/cp3-lakehouse.txt (mất ~5-8 phút, đi qua Airflow thật)
 	$(PYTHON) scripts/verify_cp3.py > evidence/cp3-lakehouse.txt
 	@echo "đã ghi evidence/cp3-lakehouse.txt"
+
+evidence-cp4:      ## ghi bằng chứng CP4 (JWT, MCP, LiteLLM /mcp, A2A) vào evidence/cp4-mcp-a2a.txt
+	$(PYTHON) scripts/verify_cp4.py > evidence/cp4-mcp-a2a.txt
+	@echo "đã ghi evidence/cp4-mcp-a2a.txt"
 
 stop:
 	$(COMPOSE) stop

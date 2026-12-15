@@ -12,12 +12,12 @@ from common import http, load_env, s3_request, url
 
 BUCKETS = ["lake", "artifacts", "langfuse"]
 
-# alias -> (biến .env chứa khóa, model được phép, ngân sách USD)
+# alias -> (biến .env chứa khóa, model được phép, ngân sách USD, MCP server được dùng qua LiteLLM /mcp)
 VIRTUAL_KEYS = {
-    "agent-api": ("LITELLM_KEY_AGENT_API", ["llm", "embed"], 1.0),
-    "research-agent": ("LITELLM_KEY_RESEARCH_AGENT", ["llm", "embed"], 0.5),
-    "pipeline": ("LITELLM_KEY_PIPELINE", ["embed"], 0.1),
-    "mcp-knowledge": ("LITELLM_KEY_MCP_KNOWLEDGE", ["embed"], 0.1),
+    "agent-api": ("LITELLM_KEY_AGENT_API", ["llm", "embed"], 1.0, ["mcp_data", "mcp_knowledge", "mcp_actions"]),
+    "research-agent": ("LITELLM_KEY_RESEARCH_AGENT", ["llm", "embed"], 0.5, []),
+    "pipeline": ("LITELLM_KEY_PIPELINE", ["embed"], 0.1, []),
+    "mcp-knowledge": ("LITELLM_KEY_MCP_KNOWLEDGE", ["embed"], 0.1, []),
 }
 
 
@@ -41,18 +41,26 @@ def buckets(env: dict) -> bool:
 def litellm_keys(env: dict) -> bool:
     ok = True
     auth = {"Authorization": f"Bearer {env['LITELLM_MASTER_KEY']}"}
-    for alias, (var, models, budget) in VIRTUAL_KEYS.items():
+    for alias, (var, models, budget, mcp) in VIRTUAL_KEYS.items():
         key = env.get(var)
         if not key:
             print(f"key {alias}: thiếu {var} trong .env (make init-env)")
             ok = False
             continue
-        st, _ = http("GET", url("litellm", f"/key/info?key={key}"), headers=auth)
+        st, body = http("GET", url("litellm", f"/key/info?key={key}"), headers=auth)
         if st == 200:
-            print(f"key {alias}: đã có")
+            perm = (json.loads(body).get("info", {}).get("object_permission") or {})
+            if sorted(perm.get("mcp_servers") or []) == sorted(mcp):
+                print(f"key {alias}: đã có")
+                continue
+            st, body = http("POST", url("litellm", "/key/update"), headers=auth,
+                            body={"key": key, "object_permission": {"mcp_servers": mcp}})
+            print(f"key {alias}: cập nhật quyền MCP {mcp}" if st == 200 else f"key {alias}: LỖI cập nhật {st}")
+            ok = ok and st == 200
             continue
         st, body = http("POST", url("litellm", "/key/generate"), headers=auth, body={
             "key": key, "key_alias": alias, "models": models, "max_budget": budget,
+            "object_permission": {"mcp_servers": mcp},
             "metadata": {"service": alias, "project": "vin-day28"},
         })
         if st == 200:

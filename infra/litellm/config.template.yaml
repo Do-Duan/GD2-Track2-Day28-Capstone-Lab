@@ -24,6 +24,22 @@ model_list:
       input_cost_per_token: 0
       output_cost_per_token: 0
 
+# 3 MCP server sau MỘT endpoint /mcp của LiteLLM. JWT người dùng được chuyển tiếp qua header
+# x-mcp-<tên server>-authorization; mỗi MCP server tự verify lại JWT.
+mcp_servers:
+  mcp_data:
+    url: http://mcp-data:8000/mcp
+    transport: http
+    description: Dữ liệu CRM/ERP (chỉ đọc), Gold đã công bố, lineage
+  mcp_knowledge:
+    url: http://mcp-knowledge:8000/mcp
+    transport: http
+    description: Tìm tài liệu chính sách (lọc theo vai trò)
+  mcp_actions:
+    url: http://mcp-actions:8000/mcp
+    transport: http
+    description: Tạo yêu cầu nâng hạn mức (idempotent, cần duyệt người)
+
 litellm_settings:
   drop_params: true
   callbacks: ["prometheus"]

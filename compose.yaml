@@ -19,6 +19,34 @@ x-airflow-env: &airflow-env
   PIPELINE_URL: http://pipeline:8000
   PIPELINE_TOKEN: ${PIPELINE_TOKEN:?}
 
+x-mcp-env: &mcp-env
+  JWT_SECRET: ${JWT_SECRET:?}
+  APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+  PIPELINE_TOKEN: ${PIPELINE_TOKEN:?}
+  PIPELINE_URL: http://pipeline:8000
+  LITELLM_URL: http://litellm:4000
+  LITELLM_KEY_MCP_KNOWLEDGE: ${LITELLM_KEY_MCP_KNOWLEDGE:?}
+  QDRANT_URL: http://qdrant:6333
+  QDRANT_API_KEY: ${QDRANT_API_KEY:?}
+
+x-mcp-service: &mcp-service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+  build:
+    context: ./services
+    dockerfile: mcp/Dockerfile
+  image: vin-day28/mcp:1.0.0
+  networks: [core-net, agents-net, obs-net]
+  mem_limit: 384m
+  healthcheck:
+    test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)\""]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+    start_period: 10s
+
 x-defaults: &defaults
   restart: unless-stopped
   logging:
@@ -342,3 +370,63 @@ services:
       timeout: 10s
       retries: 30
       start_period: 40s
+
+  # ======================= CP4 · MCP + A2A =======================
+  mcp-data:
+    <<: *mcp-service
+    environment:
+      <<: *mcp-env
+      MCP_SERVER: data
+    ports:
+      - "127.0.0.1:28112:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      pipeline: { condition: service_healthy }
+
+  mcp-knowledge:
+    <<: *mcp-service
+    environment:
+      <<: *mcp-env
+      MCP_SERVER: knowledge
+    ports:
+      - "127.0.0.1:28113:8000"
+    depends_on:
+      qdrant: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+
+  mcp-actions:
+    <<: *mcp-service
+    environment:
+      <<: *mcp-env
+      MCP_SERVER: actions
+    ports:
+      - "127.0.0.1:28114:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  research-agent:
+    <<: *defaults
+    build:
+      context: ./services
+      dockerfile: research_agent/Dockerfile
+    image: vin-day28/research-agent:1.0.0
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?}
+      A2A_TOKEN: ${A2A_TOKEN:?}
+      PUBLIC_URL: http://research-agent:8000/
+      MCP_KNOWLEDGE_URL: http://mcp-knowledge:8000/mcp
+      LITELLM_URL: http://litellm:4000
+      LITELLM_KEY_RESEARCH_AGENT: ${LITELLM_KEY_RESEARCH_AGENT:?}
+    ports:
+      - "127.0.0.1:28111:8000"
+    networks: [agents-net, obs-net]
+    depends_on:
+      mcp-knowledge: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
