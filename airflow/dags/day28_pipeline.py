@@ -56,5 +56,7 @@ with DAG("day28_docs_pipeline", schedule="*/10 * * * *", start_date=START, catch
     d_silver = PythonOperator(task_id="docs_silver", python_callable=call_step, op_kwargs={"step": "docs_silver"})
     d_check = PythonOperator(task_id="docs_contract", python_callable=call_step,
                              op_kwargs={"step": "docs_contract"}, retries=0)
-    d_embed = PythonOperator(task_id="docs_embed", python_callable=call_step, op_kwargs={"step": "docs_embed"})
+    # embed cần litellm + vllm-embedding: lúc máy trống khởi động, chúng sẵn sàng sau Airflow vài phút -> chờ lâu hơn
+    d_embed = PythonOperator(task_id="docs_embed", python_callable=call_step, op_kwargs={"step": "docs_embed"},
+                             retries=6, retry_delay=timedelta(seconds=45))
     d_bronze >> d_silver >> d_check >> d_embed

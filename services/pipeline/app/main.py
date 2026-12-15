@@ -42,6 +42,10 @@ class StepBody(BaseModel):
 
 @app.on_event("startup")
 def _startup() -> None:
+    try:
+        lake.ensure_bucket()
+    except Exception:  # noqa: BLE001  (MinIO chưa sẵn sàng: bước đầu tiên sẽ thử lại)
+        pass
     m = lake.get_json(steps_cdc.MANIFEST_KEY)
     if m:
         steps_cdc.apply_manifest_metrics(m)
@@ -66,6 +70,7 @@ def run_step(step: str, body: StepBody | None = None):
     t0 = time.time()
     with LOCK:
         try:
+            lake.ensure_bucket()
             res = fn(run_id)
         except contract.ContractViolation as e:
             metrics.STEPS.labels(step, "contract_failed").inc()

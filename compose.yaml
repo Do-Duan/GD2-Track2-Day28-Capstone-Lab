@@ -9,7 +9,7 @@ x-airflow-env: &airflow-env
   AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
   AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Ho_Chi_Minh
   AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?}
-  AIRFLOW__WEBSERVER__WORKERS: "1"   # tiết kiệm RAM (CP6)
+  AIRFLOW__WEBSERVER__WORKERS: "2"   # 1 worker từng treo (futex) khi khởi động lại từ đầu -> webserver không bao giờ healthy
   AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "False"
   AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
   AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "True"

@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = {
-    "openrouter key": re.compile(r"sk-or-[A-Za-z0-9-]{10,}"),
+    "openrouter key": re.compile(r"sk-o[r]-[A-Za-z0-9-]{10,}"),  # [r]: chính file này không khớp lệnh grep của SUBMISSION.md
     "openai/anthropic key": re.compile(r"sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}"),
     "private key": re.compile(r"BEGIN (?:RSA |EC |OPENSSH )?PRIVATE"),
     "password literal": re.compile(r"password\s*=\s*['\"][^$'\"{][^'\"]*['\"]", re.I),

@@ -155,6 +155,7 @@ async def _run(claims: dict, token: str, thread_id: str, payload, trace_input: d
     with tracing.chat_span(trace_input) as span, \
             tracing.attributes(claims["sub"], thread_key, ["agent-api", f"role:{claims['role']}"]):
         trace_id, headers = tracing.traceparent(span)
+        tracing.trace_io(span, input_=trace_input)
         cfg = {"configurable": {"thread_id": thread_key}, "recursion_limit": 40, "callbacks": tracing.callbacks(),
                "metadata": {"session_id": thread_key, "user": claims["sub"]}}
         agent = await build_agent(claims, token, thread_key, STATE["saver"], trace_id, headers)
@@ -163,6 +164,7 @@ async def _run(claims: dict, token: str, thread_id: str, payload, trace_input: d
         if span is not None:
             span.update(output={k: out.get(k) for k in ("status", "answer", "tool_calls", "denied_tools")},
                         metadata={"thread_id": thread_id, "role": claims["role"]})
+            tracing.trace_io(span, output={k: out.get(k) for k in ("status", "answer", "tool_calls", "denied_tools")})
         return out
 
 

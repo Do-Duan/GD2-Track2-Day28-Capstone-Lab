@@ -56,6 +56,22 @@ def chat_span(input_: dict):
     return lf.start_as_current_observation(name="agent-chat", as_type="agent", input=input_)
 
 
+def trace_io(span, input_=None, output=None) -> None:
+    """Gắn input/output cho cả TRACE (SDK 5 chỉ gắn cho observation; Langfuse server đọc thuộc tính
+    langfuse.trace.input/output) để danh sách trace hiển thị câu hỏi và câu trả lời. Đã che bí mật."""
+    if span is None:
+        return
+    import json
+    try:
+        otel = span._otel_span
+        if input_ is not None:
+            otel.set_attribute("langfuse.trace.input", json.dumps(mask(input_), ensure_ascii=False, default=str))
+        if output is not None:
+            otel.set_attribute("langfuse.trace.output", json.dumps(mask(output), ensure_ascii=False, default=str))
+    except Exception:  # noqa: BLE001
+        log.debug("không gắn được input/output cho trace", exc_info=True)
+
+
 def attributes(user: str, session_id: str, tags: list[str]):
     lf = client()
     if lf is None:

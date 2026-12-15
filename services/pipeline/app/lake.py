@@ -31,6 +31,15 @@ FS = pafs.S3FileSystem(access_key=config.S3_ACCESS_KEY, secret_key=config.S3_SEC
                        endpoint_override=_ep.netloc, scheme=_ep.scheme, region="us-east-1")
 
 
+def ensure_bucket() -> None:
+    """Tạo bucket `lake` nếu chưa có. Trên máy trống Airflow có thể chạy lượt đầu trước khi `make up` (bootstrap)
+    kịp tạo bucket -> bước bronze lỗi 500. Gọi lúc pipeline khởi động và trước mỗi bước."""
+    if FS.get_file_info(config.LAKE_BUCKET).type == pafs.FileType.NotFound:
+        pafs.S3FileSystem(access_key=config.S3_ACCESS_KEY, secret_key=config.S3_SECRET_KEY,
+                          endpoint_override=_ep.netloc, scheme=_ep.scheme, region="us-east-1",
+                          allow_bucket_creation=True).create_dir(config.LAKE_BUCKET)
+
+
 def uri(name: str) -> str:
     return f"s3://{config.LAKE_BUCKET}/{name}"
 

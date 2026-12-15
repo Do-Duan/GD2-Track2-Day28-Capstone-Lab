@@ -47,7 +47,7 @@ test:              ## bộ chấp nhận 10 case (tests/ACCEPTANCE.md), gọi /c
 	$(PYTHON) scripts/acceptance.py
 
 verify:            ## kiểm từng chặng đã làm
-	$(PYTHON) scripts/verify_cp1.py && $(PYTHON) scripts/verify_cp2.py && $(PYTHON) scripts/verify_cp3.py && $(PYTHON) scripts/verify_cp4.py && $(PYTHON) scripts/verify_cp5.py && $(PYTHON) scripts/verify_cp6.py
+	$(PYTHON) scripts/verify_cp1.py && $(PYTHON) scripts/verify_cp2.py && $(PYTHON) scripts/verify_cp3.py && $(PYTHON) scripts/verify_cp4.py && $(PYTHON) scripts/verify_cp5.py && $(PYTHON) scripts/verify_cp6.py && $(PYTHON) scripts/verify_cp7.py
 
 data:              ## sinh lại file dữ liệu mẫu (không nạp); seed lấy từ DATA_SEED
 	$(PYTHON) scripts/datagen.py --seed $(or $(DATA_SEED),28)

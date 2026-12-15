@@ -5,8 +5,10 @@ Chạy lại bao nhiêu lần cũng được: chỉ tạo cái còn thiếu. Kh�
 """
 from __future__ import annotations
 
+import base64
 import json
 import sys
+import time
 
 from common import http, load_env, s3_request, url
 
@@ -72,10 +74,53 @@ def litellm_keys(env: dict) -> bool:
     return ok
 
 
+def _airflow(env: dict, method: str, path: str, body=None):
+    auth = base64.b64encode(f"admin:{env['AIRFLOW_ADMIN_PASSWORD']}".encode()).decode()
+    st, b = http(method, url("airflow", "/api/v1" + path), body=body, headers={"Authorization": f"Basic {auth}"})
+    return st, (json.loads(b) if b.startswith("{") else {})
+
+
+def _run_dag(env: dict, dag: str, timeout: int = 600) -> bool:
+    """Kích một lượt DAG (đúng các bước Airflow chạy theo lịch) và chờ success."""
+    st, run = _airflow(env, "POST", f"/dags/{dag}/dagRuns", {"conf": {}, "note": "make up: khởi động lần đầu"})
+    if st not in (200, 201):
+        print(f"{dag}: không kích được lượt chạy (HTTP {st})")
+        return False
+    rid = run["dag_run_id"]
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        st, r = _airflow(env, "GET", f"/dags/{dag}/dagRuns/{rid}")
+        if r.get("state") in ("success", "failed"):
+            print(f"{dag}: lượt {rid} -> {r['state']} sau {time.time() - t0:.0f}s", flush=True)
+            return r["state"] == "success"
+        time.sleep(5)
+    print(f"{dag}: quá {timeout}s chưa xong")
+    return False
+
+
+def warm_pipelines(env: dict) -> bool:
+    """Máy trống: chưa có Gold công bố / Qdrant chưa có tài liệu -> chạy ngay mỗi DAG một lượt thay vì chờ lịch
+    (DAG tài liệu chạy 10 phút/lần). Hệ đã có dữ liệu -> bỏ qua (idempotent)."""
+    ok = True
+    st, _ = http("GET", url("pipeline", "/publication"), headers={"Authorization": f"Bearer {env['PIPELINE_TOKEN']}"})
+    if st == 200:
+        print("Gold: đã công bố")
+    else:
+        ok = _run_dag(env, "day28_cdc_pipeline") and ok
+    st, b = http("GET", url("qdrant", "/collections/docs"), headers={"api-key": env["QDRANT_API_KEY"]})
+    points = json.loads(b).get("result", {}).get("points_count", 0) if st == 200 else 0
+    if points:
+        print(f"Qdrant docs: đã có {points} điểm")
+    else:
+        ok = _run_dag(env, "day28_docs_pipeline") and ok
+    return ok
+
+
 def main() -> int:
     env = load_env()
     ok = buckets(env)
     ok = litellm_keys(env) and ok
+    ok = warm_pipelines(env) and ok
     return 0 if ok else 1
 
 
