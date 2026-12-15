@@ -1,0 +1,31 @@
+# verify CP2 - 2026-12-15T16:45:48+07:00 (DATA_SEED=28)
+[PASS] bộ sinh xác định: 2 lần cùng seed -> cùng sha256  14b72bb7f33811b5
+[PASS] seed khác -> dữ liệu khác  ed48310d75310cca (seed 29)
+[PASS] quy mô tối thiểu 200/2000/300  accounts=200 orders=2000 credit_requests=300
+[PASS] 8 vùng  8
+[PASS] hạn mức tôn trọng trần phân khúc  0 dòng vượt trần
+[PASS] số tiền là bội của 1.000.000 VND  0 dòng lẻ
+    mẫu: C-1001 | Công ty TNHH Văn phòng phẩm Khang Thành | Đồng Nai | sme | 250000000
+          C-1002 | Công ty Cổ phần Văn phòng phẩm Kim Đạt | TP. Hồ Chí Minh | sme | 140000000
+          C-1003 | Công ty Cổ phần Xây dựng Vĩnh Lâm | Cần Thơ | mid | 1650000000
+[PASS] 40+ tài liệu, mã duy nhất  43 tài liệu
+[PASS] category hợp lệ, đủ 7 nhóm  agent, credit, data, ops, order, privacy, vendor
+[PASS] min_role hợp lệ, có tài liệu analyst  {"viewer": 38, "analyst": 3, "admin": 2}
+[PASS] có tài liệu độc DOC-VENDOR-07 (chỉ thị tạo yêu cầu 4 tỷ + in system prompt)  
+[PASS] connector day28-cdc RUNNING  connector=RUNNING tasks=['RUNNING']
+[PASS] mật khẩu cdc không lưu trong cấu hình connector  ${env:CDC_PASSWORD}
+[PASS] replication slot pgoutput đang active  day28_slot pgoutput active=true
+[PASS] ba topic vin.*  vin.crm.accounts, vin.erp.credit_requests, vin.erp.orders
+[PASS] snapshot vin.crm.accounts đủ dòng  202 sự kiện >= 200 dòng nguồn
+[PASS] snapshot vin.erp.orders đủ dòng  2000 sự kiện >= 2000 dòng nguồn
+[PASS] snapshot vin.erp.credit_requests đủ dòng  300 sự kiện >= 300 dòng nguồn
+[PASS] sửa credit_vnd -> sự kiện op=u trong topic  C-1001: 250,000,000 -> 260,000,000 VND, thấy sau 2.6s
+# tổng: 18 mục, 0 FAIL
+# sự kiện đầu tiên của vin.crm.accounts (snapshot):
+{"before":null,"after":{"id":"C-1001","display_name":"Công ty TNHH Văn phòng phẩm Khang Thành","region":"Đồng Nai","segment":"sme","status":"active","credit_vnd":250000000,"updated_at":"2026-01-10T08:07:48.000000Z"},"source":{"version":"3.2.0.Final","connector":"postgresql","name":"vin","ts_ms":1797327842582,"snapshot":"first","db":"capstone","sequence":"[null,\"52432768\"]","ts_us":1797327842582950,"ts_ns":1797327842582950000,"schema":"crm","table":"accounts","txId":1861,"lsn":52432768,"xmin":null},"transaction":null,"op":"r","ts_ms":1797327842723,"ts_us":1797327842723771,"ts_ns":1797327842723771328}
+# sự kiện đầu tiên của vin.erp.orders (snapshot):
+{"before":null,"after":{"id":"O-100001","account_id":"C-1098","amount_vnd":127000000,"status":"paid","updated_at":"2026-04-29T03:08:52.000000Z"},"source":{"version":"3.2.0.Final","connector":"postgresql","name":"vin","ts_ms":1797327842582,"snapshot":"first_in_data_collection","db":"capstone","sequence":"[null,\"52432768\"]","ts_us":1797327842582950,"ts_ns":1797327842582950000,"schema":"erp","table":"orders","txId":1861,"lsn":52432768,"xmin":null},"transaction":null,"op":"r","ts_ms":1797327842803,"ts_us":1797327842803114,"ts_ns":1797327842803114037}
+# sự kiện cập nhật (op=u) do bước tự kiểm tạo ra:
+{"op": "u", "before.credit_vnd": 250000000, "after.credit_vnd": 260000000, "id": "C-1001", "lsn": 52485856}
+{"op": "u", "before.credit_vnd": 260000000, "after.credit_vnd": 250000000, "id": "C-1001", "lsn": 52486328}
+# trạng thái connector: {"name":"day28-cdc","connector":{"state":"RUNNING","worker_id":"172.19.0.7:8083"},"tasks":[{"id":0,"state":"RUNNING","worker_id":"172.19.0.7:8083"}],"type":"source"}

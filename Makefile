@@ -9,7 +9,7 @@ endif
 
 COMPOSE := docker compose -p vin-day28
 
-.PHONY: help doctor init-env pull check-secrets evidence-cp0 evidence-cp1 models up bootstrap test verify stop status
+.PHONY: help doctor init-env pull check-secrets evidence-cp0 evidence-cp1 evidence-cp2 data models up bootstrap test verify stop status
 
 help:
 	@echo "CP0: make doctor | init-env | pull | check-secrets | evidence-cp0"
@@ -47,13 +47,21 @@ test:              ## CP7: bộ chấp nhận 10 case
 	@echo "chưa hiện thực (CP7)"; exit 1
 
 verify:            ## kiểm từng chặng đã làm
-	$(PYTHON) scripts/verify_cp1.py
+	$(PYTHON) scripts/verify_cp1.py && $(PYTHON) scripts/verify_cp2.py
+
+data:              ## sinh lại file dữ liệu mẫu (không nạp); seed lấy từ DATA_SEED
+	$(PYTHON) scripts/datagen.py --seed $(or $(DATA_SEED),28)
 
 evidence-cp1:      ## ghi bằng chứng CP1 vào evidence/cp1-core.txt
 	$(PYTHON) scripts/verify_cp1.py > evidence/cp1-core.txt; \
 	$(COMPOSE) ps --format "table {{.Service}}\t{{.Status}}\t{{.Ports}}" >> evidence/cp1-core.txt; \
 	docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}" >> evidence/cp1-core.txt; \
 	echo "đã ghi evidence/cp1-core.txt"
+
+evidence-cp2:      ## ghi bằng chứng CP2 vào evidence/cp2-cdc.txt
+	$(PYTHON) scripts/verify_cp2.py > evidence/cp2-cdc.txt
+	$(PYTHON) scripts/cdc_sample.py >> evidence/cp2-cdc.txt
+	@echo "đã ghi evidence/cp2-cdc.txt"
 
 stop:
 	$(COMPOSE) stop

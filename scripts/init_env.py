@@ -77,8 +77,12 @@ def main() -> int:
         if key in LLM_VARS:
             continue
         val = current.get(key, "")
+        default = parse(EXAMPLE).get(key, "")
         if val:
             kept.append(key)
+        elif default:  # biến không bí mật có giá trị mặc định trong .env.example (vd DATA_SEED)
+            val = default
+            created.append(key)
         else:
             val = secrets.token_hex(16)  # 32 ký tự >= 24 theo yêu cầu
             if key == "LITELLM_MASTER_KEY" or key.startswith("LITELLM_KEY_"):

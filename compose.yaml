@@ -19,6 +19,7 @@ volumes:
   pg-data: {}
   s3-data: {}
   qdrant-data: {}
+  kafka-data: {}
 
 services:
   # ======================= CP1 · Core =======================
@@ -163,3 +164,82 @@ services:
       timeout: 5s
       retries: 30
       start_period: 40s
+
+  # ======================= CP2 · CDC =======================
+  kafka:
+    <<: *defaults
+    image: apache/kafka:3.9.1
+    environment:
+      CLUSTER_ID: vin-day28-kraft-0001
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      # giữ sự kiện CDC vô thời hạn: pipeline đọc lại theo offset, replay không mất dữ liệu
+      KAFKA_LOG_RETENTION_MS: -1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks: [core-net]
+    mem_limit: 1200m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
+      interval: 10s
+      timeout: 15s
+      retries: 30
+      start_period: 20s
+
+  connect:
+    <<: *defaults
+    image: quay.io/debezium/connect:3.2.0.Final
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: vin-day28-connect
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      HEAP_OPTS: -Xms384m -Xmx768m
+      # mật khẩu cdc đọc từ biến môi trường lúc chạy, KHÔNG lưu trong cấu hình connector (topic connect_configs)
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      CDC_PASSWORD: ${CDC_PASSWORD:?}
+    ports:
+      - "127.0.0.1:28115:8083"
+    networks: [core-net]
+    depends_on:
+      kafka: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    mem_limit: 1300m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8083/connectors >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  register-cdc:   # chạy một lần: đăng ký/cập nhật connector (PUT idempotent) rồi thoát 0
+    image: quay.io/debezium/connect:3.2.0.Final
+    restart: "no"
+    entrypoint: ["bash", "/infra/register.sh"]
+    volumes:
+      - ./infra/connect:/infra:ro
+    networks: [core-net]
+    depends_on:
+      connect: { condition: service_healthy }
+    mem_limit: 256m
