@@ -1,0 +1,24 @@
+# doctor CP0 - 2026-12-15T16:37:54+07:00
+# host: Windows 11 AMD64
+[PASS] git                           git version 2.45.1.windows.1
+[PASS] make                          GNU Make 4.4.1
+[PASS] curl                          curl 8.23.0 (Windows) libcurl/8.23.0 Schannel zlib/1.3.2 WinIDN WinLDAP
+[PASS] jq                            jq-1.8.2
+[PASS] docker                        Docker version 29.9.3, build 5457199
+[PASS] python                        3.12.0 (cần >= 3.11)
+[PASS] docker compose v2             Docker Compose version v5.7.0
+[PASS] docker daemon                 29.9.3 linux/x86_64
+[PASS] RAM cấp cho Docker            11.7 GiB (cần >= 12)
+[PASS] CPU cấp cho Docker            8 (cần >= 6)
+[WARN] gVisor (runsc)                không có (io.containerd.runc.v2, nvidia, runc) -> sandbox dùng runc cứng hóa, ghi vào báo cáo
+[PASS] docker run hello-world        OK
+[PASS] đĩa trống                     38 GiB trống + 22 GiB image dự án đã kéo = 60 GiB (cần >= 40)
+[PASS] gitignore .env                bị ignore
+[PASS] gitignore .llm.env            bị ignore
+[PASS] không có file .env trong git  sạch
+[PASS] .env                          đã sinh
+[PASS] .llm.env API key              đã điền (ẩn)
+[PASS] .llm.env LLM_MODEL            deepseek/deepseek-v4.1-flash-1214
+[PASS] image đã kéo                  14/14
+# tổng: 20 mục, 0 FAIL, 1 WARN
+# scan_secrets: 45 file, 0 nghi vấn

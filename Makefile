@@ -1,0 +1,62 @@
+# Capstone Day 28 - Makefile (tên mục tiêu bắt buộc theo docs/SERVICES.md)
+# Chạy được trên Linux/macOS và Windows (Git Bash hoặc PowerShell có make + python).
+
+ifeq ($(OS),Windows_NT)
+PYTHON ?= python
+else
+PYTHON ?= python3
+endif
+
+COMPOSE := docker compose -p vin-day28
+
+.PHONY: help doctor init-env pull check-secrets evidence-cp0 evidence-cp1 models up bootstrap test verify stop status
+
+help:
+	@echo "CP0: make doctor | init-env | pull | check-secrets | evidence-cp0"
+	@echo "Bắt buộc: make models | up | test | verify | stop | status"
+
+## ---- CP0: chuẩn bị ----
+doctor:            ## kiểm tra máy, Docker, gitignore, .llm.env
+	$(PYTHON) scripts/doctor.py --images
+
+init-env:          ## sinh .env (secret ngẫu nhiên) và khung .llm.env; chạy lại an toàn
+	$(PYTHON) scripts/init_env.py
+
+pull:              ## kéo trước image ghim phiên bản (~8 GiB lần đầu)
+	$(PYTHON) scripts/pull_images.py
+
+check-secrets:     ## quét bí mật trong file git theo dõi
+	$(PYTHON) scripts/scan_secrets.py
+
+evidence-cp0:      ## ghi bằng chứng CP0 vào evidence/cp0-setup.txt
+	$(PYTHON) scripts/doctor.py --images > evidence/cp0-setup.txt; \
+	$(PYTHON) scripts/scan_secrets.py >> evidence/cp0-setup.txt; \
+	echo "đã ghi evidence/cp0-setup.txt"
+
+## ---- Mục tiêu bắt buộc (sẽ hiện thực ở các chặng sau) ----
+models:            ## tải mô hình embedding vào ./models (một lần)
+	$(PYTHON) scripts/models.py
+
+up:                ## dựng toàn bộ hệ, chờ sẵn sàng, bootstrap; idempotent
+	$(PYTHON) scripts/up.py
+
+bootstrap:         ## chỉ chạy lại bước khởi tạo (bucket, virtual key)
+	$(PYTHON) scripts/bootstrap.py
+
+test:              ## CP7: bộ chấp nhận 10 case
+	@echo "chưa hiện thực (CP7)"; exit 1
+
+verify:            ## kiểm từng chặng đã làm
+	$(PYTHON) scripts/verify_cp1.py
+
+evidence-cp1:      ## ghi bằng chứng CP1 vào evidence/cp1-core.txt
+	$(PYTHON) scripts/verify_cp1.py > evidence/cp1-core.txt; \
+	$(COMPOSE) ps --format "table {{.Service}}\t{{.Status}}\t{{.Ports}}" >> evidence/cp1-core.txt; \
+	docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}" >> evidence/cp1-core.txt; \
+	echo "đã ghi evidence/cp1-core.txt"
+
+stop:
+	$(COMPOSE) stop
+
+status:
+	$(COMPOSE) ps -a

@@ -1,0 +1,16 @@
+# Image ghim phiên bản theo docs/SERVICES.md (một dòng một image). Dùng bởi `make pull` và `make doctor`.
+pgvector/pgvector:pg16
+apache/kafka:3.9.1
+quay.io/debezium/connect:3.2.0.Final
+apache/airflow:2.11.1-python3.11
+# minio/minio đã bị gỡ khỏi Docker Hub (404) -> MinIO build từ mã nguồn (infra/minio/Dockerfile), image nền do `docker compose build` tự kéo
+qdrant/qdrant:v1.20.3
+vllm/vllm-openai-cpu:v0.35.0
+ghcr.io/berriai/litellm:v1.111.0
+clickhouse/clickhouse-server:25.8.33.6-alpine
+redis:7.2.11-alpine
+langfuse/langfuse:3.227.1
+langfuse/langfuse-worker:3.227.1
+prom/prometheus:v3.5.0
+grafana/grafana:12.1.1
+python:3.12-slim
