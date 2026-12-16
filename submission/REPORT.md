@@ -231,12 +231,6 @@ Nhóm 1 người. Toàn bộ commit CP0–CP7 là của **Đỗ Đức Duẩn (D
 | `6a40955` | Do-Duan | 2026-12-15 | CP2: dữ liệu xác định, tài liệu chính sách, Kafka + Debezium CDC |
 | `7ce8fab` | Do-Duan | 2026-12-15 | CP1: core - Postgres, MinIO, Qdrant, vllm-embedding, LiteLLM |
 | `801a9f7` | Do-Duan | 2026-12-15 | CP0: chuẩn bị máy, sinh bí mật, kiểm tra môi trường |
-| `f76d319` | Haiduongcable | 2026-12-15 | Sơ đồ tổng quan v3 (thưa hơn), có embedding qua LiteLLM, bỏ Strata |
-| `dcf5e7c` | Haiduongcable | 2026-12-15 | Thêm embedding serving (vllm-embedding, alias embed qua LiteLLM): 22 container, cập nhật sơ đồ và đặc tả |
-| `024a538` | Haiduongcable | 2026-12-14 | README: thay bằng sơ đồ tổng quan chi tiết (đã bỏ serving cục bộ, CI/eval gate) |
-| `8328ce9` | Haiduongcable | 2026-12-14 | README: chỉ giữ sơ đồ tổng quan |
-| `680082b` | Haiduongcable | 2026-12-14 | README: thêm 8 sơ đồ kiến trúc, bỏ mục không làm |
-| `56b522b` | Haiduongcable | 2026-12-14 | Học viên tự chuẩn bị API key mô hình; alias LiteLLM đổi thành llm (nhà cung cấp tùy chọn) |
-| `1d1e3fc` | Haiduongcable | 2026-12-14 | Day 28 capstone: student repo (spec, pseudocode, guides, acceptance tests) |
-| (commit CP7) | Do-Duan | 2026-12-15 | CP7: tích hợp từ máy trống, báo cáo |
+
+
 
